@@ -33,6 +33,11 @@
             rtxtBannedWords = new RichTextBox();
             label2 = new Label();
             btStart = new Button();
+            prgbarProgress = new ProgressBar();
+            btnCancel = new Button();
+            lblMemory = new Label();
+            btnPause = new Button();
+            rtxtConsole = new RichTextBox();
             SuspendLayout();
             // 
             // txtBannedWords
@@ -72,19 +77,76 @@
             // 
             btStart.BackColor = Color.FromArgb(192, 255, 192);
             btStart.Font = new Font("Segoe UI Black", 26.25F, FontStyle.Bold, GraphicsUnit.Point, 204);
-            btStart.Location = new Point(12, 499);
+            btStart.Location = new Point(12, 404);
             btStart.Name = "btStart";
-            btStart.Size = new Size(271, 82);
+            btStart.Size = new Size(426, 54);
             btStart.TabIndex = 4;
             btStart.Text = "Start";
             btStart.UseVisualStyleBackColor = false;
             btStart.Click += btStart_Click;
+            // 
+            // prgbarProgress
+            // 
+            prgbarProgress.AccessibleDescription = "";
+            prgbarProgress.AccessibleName = "";
+            prgbarProgress.Location = new Point(12, 354);
+            prgbarProgress.Name = "prgbarProgress";
+            prgbarProgress.Size = new Size(570, 44);
+            prgbarProgress.TabIndex = 5;
+            // 
+            // btnCancel
+            // 
+            btnCancel.BackColor = Color.FromArgb(255, 192, 192);
+            btnCancel.Enabled = false;
+            btnCancel.Font = new Font("Segoe UI Black", 26.25F, FontStyle.Bold, GraphicsUnit.Point, 204);
+            btnCancel.Location = new Point(12, 527);
+            btnCancel.Name = "btnCancel";
+            btnCancel.Size = new Size(426, 54);
+            btnCancel.TabIndex = 6;
+            btnCancel.Text = "Cancel";
+            btnCancel.UseVisualStyleBackColor = false;
+            btnCancel.Click += btnCancel_Click;
+            // 
+            // lblMemory
+            // 
+            lblMemory.AutoSize = true;
+            lblMemory.Location = new Point(12, 336);
+            lblMemory.Name = "lblMemory";
+            lblMemory.Size = new Size(57, 15);
+            lblMemory.TabIndex = 7;
+            lblMemory.Text = "Waiting...";
+            // 
+            // btnPause
+            // 
+            btnPause.BackColor = Color.FromArgb(255, 255, 192);
+            btnPause.Enabled = false;
+            btnPause.Font = new Font("Segoe UI Black", 26.25F, FontStyle.Bold, GraphicsUnit.Point, 204);
+            btnPause.Location = new Point(12, 464);
+            btnPause.Name = "btnPause";
+            btnPause.Size = new Size(426, 54);
+            btnPause.TabIndex = 8;
+            btnPause.Text = "Pause";
+            btnPause.UseVisualStyleBackColor = false;
+            btnPause.Click += btnPause_Click;
+            // 
+            // rtxtConsole
+            // 
+            rtxtConsole.Location = new Point(839, 210);
+            rtxtConsole.Name = "rtxtConsole";
+            rtxtConsole.Size = new Size(203, 371);
+            rtxtConsole.TabIndex = 9;
+            rtxtConsole.Text = "";
             // 
             // Form1
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
             ClientSize = new Size(1059, 593);
+            Controls.Add(rtxtConsole);
+            Controls.Add(btnPause);
+            Controls.Add(lblMemory);
+            Controls.Add(btnCancel);
+            Controls.Add(prgbarProgress);
             Controls.Add(btStart);
             Controls.Add(label2);
             Controls.Add(rtxtBannedWords);
@@ -103,5 +165,10 @@
         private RichTextBox rtxtBannedWords;
         private Label label2;
         private Button btStart;
+        private ProgressBar prgbarProgress;
+        private Button btnCancel;
+        private Label lblMemory;
+        private Button btnPause;
+        private RichTextBox rtxtConsole;
     }
 }

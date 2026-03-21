@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 namespace BannedWordsSearchInFilesTool
@@ -9,84 +11,198 @@ namespace BannedWordsSearchInFilesTool
             InitializeComponent();
         }
 
-        private void btStart_Click(object sender, EventArgs e)
+        private CancellationTokenSource cts = new CancellationTokenSource();
+        private ManualResetEvent mre = new ManualResetEvent(true);
+        private Stopwatch stopwatch = new Stopwatch();
+        private async void btStart_Click(object sender, EventArgs e)
         {
-            string[] bannedWords = rtxtBannedWords.Text.Split(',');
-            string[] bannedWordsFromFile;
-            List<string> allBannedWords;
+            btStart.Enabled = false;
+            btnCancel.Enabled = true;
+            btnPause.Enabled = true;
+            btnPause.Text = "Pause";
+            mre.Set();
+
+            prgbarProgress.Value = 0;
+
+            var allBannedWords = rtxtBannedWords.Text.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(w => w.Trim()).ToList();
 
             if (File.Exists(txtBannedWords.Text))
             {
-                bannedWordsFromFile = File.ReadAllText(txtBannedWords.Text).Split(",");
-                allBannedWords = bannedWords.Concat(bannedWordsFromFile).ToList<string>();
+                var fileWords = File.ReadAllText(txtBannedWords.Text).Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(w => w.Trim());
+                allBannedWords.AddRange(fileWords);
+            }
+
+            allBannedWords = allBannedWords.Distinct().ToList();
+
+            cts = new CancellationTokenSource();
+
+            var progress = new Progress<int>(value =>
+            {
+                prgbarProgress.Value = value;
+            });
+
+            await Task.Run(() => SearchBannedWordsInFiles(cts.Token, allBannedWords, progress));
+
+            if (!cts.Token.IsCancellationRequested)
+            {
+                rtxtConsole.AppendText($"Search completed for {stopwatch.Elapsed.TotalSeconds} seconds.\n");
+                lblMemory.Text = "Search completed.";
+                btStart.Enabled = true;
+                btnCancel.Enabled = false;
+                btnPause.Enabled = false;
             }
             else
             {
-                allBannedWords = bannedWords.ToList<string>();
+                rtxtConsole.AppendText("Search was cancelled.\n");
             }
+        }
 
+        public void SearchBannedWordsInFiles(CancellationToken token, List<string> allBannedWords, IProgress<int> progress)
+        {
+            stopwatch.Restart();
             DriveInfo[] allDrives = DriveInfo.GetDrives();
-            int count = 0;
-            int filesCount = 0;
-            foreach (DriveInfo drive in allDrives)
+            ConcurrentDictionary<string, int> bannedWordsCount = new ConcurrentDictionary<string, int>();
+            ConcurrentBag<string> reports = new ConcurrentBag<string>();
+
+            if (Directory.Exists("OriginalFilesWithBannedWords"))
             {
-                List<string> allFiles = (Directory.GetFiles(drive.RootDirectory.FullName, "*.txt", SearchOption.AllDirectories)).ToList<string>();
-                foreach (var file in allFiles)
-                {
-                    try
-                    {
-                        foreach (var word in allBannedWords)
-                        {
-                            if (File.ReadAllText(file).Contains(word))
-                            {
-                                filesCount++;
-                                File.Copy(file, "C:\\Users\\Dubr_vh25\\source\\repos\\SystemProgrammingExam\\BannedWordsSearchInFilesTool\\bin\\Debug\\net10.0-windows\\OriginalFilesWithBannedWords\\", true);
-                                string text = File.ReadAllText(file);
-
-                                foreach (var word2 in allBannedWords)
-                                {
-                                    text = Regex.Replace(text, word2, "*******", RegexOptions.IgnoreCase);
-                                }
-
-                                string filePath = "C:\\Users\\Dubr_vh25\\source\\repos\\SystemProgrammingExam\\BannedWordsSearchInFilesTool\\bin\\Debug\\net10.0-windows\\CensorshipFilesWithBannedWords\\CensorshipFile" + count++;
-                                using (StreamWriter sw = new StreamWriter(filePath))
-                                {
-                                    sw.WriteLine(text);
-                                }
-                                break;
-                            }
-                        }
-                    }
-                    catch (UnauthorizedAccessException) { }
-                    catch (FileNotFoundException) { }
-                } 
+                Directory.Delete("OriginalFilesWithBannedWords", true);
             }
 
-            using (StreamWriter sw = new StreamWriter("ReportAboutAllFilesWithBannedWords.txt"))
+            if (Directory.Exists("CensorshipFilesWithBannedWords"))
             {
-                sw.WriteLine($"Files count: {filesCount}");
-                sw.WriteLine($"Path to all files with banned words:");
-                foreach (DriveInfo drive in allDrives)
+                Directory.Delete("CensorshipFilesWithBannedWords", true);
+            }
+
+            Directory.CreateDirectory("OriginalFilesWithBannedWords");
+            Directory.CreateDirectory("CensorshipFilesWithBannedWords");
+            int filesCount = 0;
+
+            foreach (var drive in allDrives)
+            {
+                if (!drive.IsReady) continue;
+
+                lblMemory.Text = $"Scanning: {drive.Name}";
+                progress.Report(0);
+
+                var files = Directory.EnumerateFiles(drive.RootDirectory.FullName, "*.txt", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true });
+
+                int totalFiles = files.Count();
+                int processed = 0;
+
+                try
                 {
-                    List<string> allFiles = (Directory.GetFiles(drive.RootDirectory.FullName, "*.txt", SearchOption.AllDirectories)).ToList<string>();
-                    foreach (var file in allFiles)
+                    Parallel.ForEach(files, new ParallelOptions { CancellationToken = token }, file =>
                     {
+                        int currentFile = Interlocked.Increment(ref processed);
+                        int percent = Math.Clamp((int)((double)currentFile / totalFiles * 100), 0, 100);
+                        progress.Report(percent);
+
+                        if (token.IsCancellationRequested)
+                        {
+                            return;
+                        }
+                        mre.WaitOne();
+
                         try
                         {
+                            string fileContent = File.ReadAllText(file);
+                            int numberOfSubstitutions = 0;
+                            bool containsBannedWord = false;
+
                             foreach (var word in allBannedWords)
                             {
-                                if (File.ReadAllText(file).Contains(word))
+                                containsBannedWord = true;
+
+                                var count = Regex.Matches(fileContent, Regex.Escape(word), RegexOptions.IgnoreCase).Count;
+
+                                if (count > 0)
                                 {
-                                    
+                                    containsBannedWord = true;
+                                    numberOfSubstitutions += count;
+
+                                    bannedWordsCount.AddOrUpdate(word, count, (key, old) => old + count);
                                 }
+                            }
+
+                            if (containsBannedWord)
+                            {
+                                Interlocked.Increment(ref filesCount);
+
+                                File.Copy(file, $"{Directory.GetCurrentDirectory()}\\OriginalFilesWithBannedWords\\{Path.GetFileName(file)}", true);
+
+                                string censorshipText = fileContent;
+                                foreach (var word in allBannedWords)
+                                {
+                                    censorshipText = Regex.Replace(censorshipText, word, "*******", RegexOptions.IgnoreCase);
+                                }
+
+                                File.WriteAllText($"{Directory.GetCurrentDirectory()}\\CensorshipFilesWithBannedWords\\Censorship-{Path.GetFileName(file)}", censorshipText);
+
+                                FileInfo fileInfo = new FileInfo(file);
+                                reports.Add($"Path: {fileInfo.FullName} | Size: {fileInfo.Length} | Number of substitutions: {numberOfSubstitutions}");
                             }
                         }
                         catch (UnauthorizedAccessException) { }
                         catch (FileNotFoundException) { }
-                    }
+                        catch (IOException) { }
+                        catch (Exception ex)
+                        {
+                            rtxtConsole.AppendText($"{file} || {ex.Message}\n");
+                        }
+                    });
+                }
+                catch (OperationCanceledException)
+                {
+                    progress.Report(0);
+                    lblMemory.Text = "Search cancelled.";
+                    return;
                 }
             }
+            stopwatch.Stop();
 
+            using (StreamWriter sw = new StreamWriter("ReportAboutAllFilesWithBannedWords.txt"))
+            {
+                sw.WriteLine($"Total files with banned words: {filesCount / 2}");
+                sw.WriteLine($"Total time taken: {stopwatch.Elapsed.TotalSeconds} seconds");
+                sw.WriteLine("\n\n======================================");
+                foreach (var item in reports)
+                {
+                    sw.WriteLine(item);
+                }
+                sw.WriteLine("======================================\n\n");
+                sw.WriteLine("Top 10 Banned Words:");
+                foreach (var item in bannedWordsCount.OrderByDescending(x => x.Value).Take(10))
+                {
+                    sw.WriteLine($"{item.Key}: {item.Value} count");
+                }
+            }
+        }
+
+        private void btnCancel_Click(object sender, EventArgs e)
+        {
+            btnCancel.Enabled = false;
+            btnPause.Enabled = false;
+            cts.Cancel();
+            btStart.Enabled = true;
+        }
+
+        private void btnPause_Click(object sender, EventArgs e)
+        {
+            if (mre.WaitOne(0))
+            {
+                btnCancel.Enabled = false;
+                btnPause.Text = "Resume";
+                mre.Reset();
+            }
+            else
+            {
+                btnCancel.Enabled = true;
+                btnPause.Text = "Pause";
+                mre.Set();
+            }
         }
     }
 }
