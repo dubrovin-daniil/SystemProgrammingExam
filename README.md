@@ -60,3 +60,9 @@
 </ul>
 
 ---
+## Screenshots
+<img width="1052" height="620" alt="BannedWordSearcher1" src="https://github.com/user-attachments/assets/15701036-0453-453b-9ecb-49302ba6189a"/>
+<img width="334" height="150" alt="BannedWordSearcherInfo" src="https://github.com/user-attachments/assets/4e76cf94-aba0-484f-8ee1-c5a82b9c803a" />
+
+
+
