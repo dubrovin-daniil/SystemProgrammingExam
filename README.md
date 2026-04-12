@@ -42,8 +42,8 @@
     <td>Supports Pause, Resume, and Stop functionality during the scanning process.</td>
   </tr>
   <tr>
-    <td><b>💻 Interface</b></td>
-    <td>Support interactive GUI (WinForms).</td>
+    <td><b>💻 Dual Interface</b></td>
+    <td>Supports both interactive GUI (WPF/WinForms) and headless CLI execution.</td>
   </tr>
 </table>
 
@@ -60,9 +60,15 @@
 </ul>
 
 ---
-## Screenshots
-<img width="1052" height="620" alt="BannedWordSearcher1" src="https://github.com/user-attachments/assets/15701036-0453-453b-9ecb-49302ba6189a"/>
-<img width="334" height="150" alt="BannedWordSearcherInfo" src="https://github.com/user-attachments/assets/4e76cf94-aba0-484f-8ee1-c5a82b9c803a" />
 
+## 🏞 Screenshots
+<img width="1048" height="620" alt="BannedWordSearcherGUI" src="https://github.com/user-attachments/assets/e7ed238f-f31a-4895-baf6-b9707965904c" />
+<img width="1009" height="198" alt="BannedWordSearcherConsole" src="https://github.com/user-attachments/assets/1b34a541-e7ac-4f92-9936-3423ef34cf07" />
+<img width="386" height="208" alt="BannedWordSearcherInfo" src="https://github.com/user-attachments/assets/4d79004d-b698-45e0-8456-5905a947ea22" />
 
+---
 
+### ⌨️ CLI Mode
+The application can be executed via terminal for automation:
+```bash
+.\BannedWordsSearchInFilesTool.exe -silent -w "word1, word2, word3, ..."
