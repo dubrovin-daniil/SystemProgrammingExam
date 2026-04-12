@@ -66,28 +66,18 @@ namespace BannedWordsSearchInFilesTool
             ConcurrentDictionary<string, int> bannedWordsCount = new ConcurrentDictionary<string, int>();
             ConcurrentBag<string> reports = new ConcurrentBag<string>();
 
-            if (Directory.Exists("OriginalFilesWithBannedWords"))
-            {
-                Directory.Delete("OriginalFilesWithBannedWords", true);
-            }
+            DirectoriesUpdate();
 
-            if (Directory.Exists("CensorshipFilesWithBannedWords"))
-            {
-                Directory.Delete("CensorshipFilesWithBannedWords", true);
-            }
-
-            Directory.CreateDirectory("OriginalFilesWithBannedWords");
-            Directory.CreateDirectory("CensorshipFilesWithBannedWords");
             int filesCount = 0;
 
             foreach (var drive in allDrives)
             {
                 if (!drive.IsReady) continue;
 
-                lblMemory.Text = $"Scanning: {drive.Name}";
-                progress.Report(0);
+                UpdateLabel($"Scanning: {drive.Name}");
+                if (progress != null) progress.Report(0);
 
-                var files = Directory.EnumerateFiles(drive.RootDirectory.FullName, "*.txt", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true });
+                var files = Directory.EnumerateFiles(drive.RootDirectory.FullName, "*.txt", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).ToList();
 
                 int totalFiles = files.Count();
                 int processed = 0;
@@ -96,15 +86,13 @@ namespace BannedWordsSearchInFilesTool
                 {
                     Parallel.ForEach(files, new ParallelOptions { CancellationToken = token }, file =>
                     {
+                        mre.WaitOne();
+
+                        if (token.IsCancellationRequested) return;
+
                         int currentFile = Interlocked.Increment(ref processed);
                         int percent = Math.Clamp((int)((double)currentFile / totalFiles * 100), 0, 100);
-                        progress.Report(percent);
-
-                        if (token.IsCancellationRequested)
-                        {
-                            return;
-                        }
-                        mre.WaitOne();
+                        if (progress != null) progress.Report(percent);
 
                         try
                         {
@@ -114,8 +102,6 @@ namespace BannedWordsSearchInFilesTool
 
                             foreach (var word in allBannedWords)
                             {
-                                containsBannedWord = true;
-
                                 var count = Regex.Matches(fileContent, Regex.Escape(word), RegexOptions.IgnoreCase).Count;
 
                                 if (count > 0)
@@ -131,15 +117,18 @@ namespace BannedWordsSearchInFilesTool
                             {
                                 Interlocked.Increment(ref filesCount);
 
-                                File.Copy(file, $"{Directory.GetCurrentDirectory()}\\OriginalFilesWithBannedWords\\{Path.GetFileName(file)}", true);
+                                string fileName = Path.GetFileName(file);
+                                string guidName = $"{Guid.NewGuid()}_{fileName}";
+
+                                File.Copy(file, Path.Combine("OriginalFilesWithBannedWords", guidName), true);
 
                                 string censorshipText = fileContent;
                                 foreach (var word in allBannedWords)
                                 {
-                                    censorshipText = Regex.Replace(censorshipText, word, "*******", RegexOptions.IgnoreCase);
+                                    censorshipText = Regex.Replace(censorshipText, Regex.Escape(word), "*******", RegexOptions.IgnoreCase);
                                 }
 
-                                File.WriteAllText($"{Directory.GetCurrentDirectory()}\\CensorshipFilesWithBannedWords\\Censorship-{Path.GetFileName(file)}", censorshipText);
+                                File.WriteAllText(Path.Combine("CensorshipFilesWithBannedWords", $"Censorship-{guidName}"), censorshipText);
 
                                 FileInfo fileInfo = new FileInfo(file);
                                 reports.Add($"Path: {fileInfo.FullName} | Size: {fileInfo.Length} | Number of substitutions: {numberOfSubstitutions}");
@@ -150,22 +139,34 @@ namespace BannedWordsSearchInFilesTool
                         catch (IOException) { }
                         catch (Exception ex)
                         {
-                            rtxtConsole.AppendText($"{file} || {ex.Message}\n");
+                            if (rtxtBannedWords.InvokeRequired)
+                            {
+                                rtxtBannedWords.Invoke(new Action(() => rtxtConsole.AppendText($"Error processing file {file}: {ex.Message}\n")));
+                            }
+                            else
+                            {
+                                if (this.Visible) rtxtConsole.AppendText($"Error processing file {file}: {ex.Message}\n");
+                                else Console.WriteLine($"Error processing file {file}: {ex.Message}");
+                            }
                         }
                     });
                 }
                 catch (OperationCanceledException)
                 {
-                    progress.Report(0);
-                    lblMemory.Text = "Search cancelled.";
+                    if (progress != null) progress.Report(0);
+                    UpdateLabel("Search cancelled.");
                     return;
                 }
             }
             stopwatch.Stop();
+            WriteReport(filesCount, reports, bannedWordsCount);
+        }
 
+        private void WriteReport(int filesCount, ConcurrentBag<string> reports, ConcurrentDictionary<string, int> bannedWordsCount)
+        {
             using (StreamWriter sw = new StreamWriter("ReportAboutAllFilesWithBannedWords.txt"))
             {
-                sw.WriteLine($"Total files with banned words: {filesCount / 2}");
+                sw.WriteLine($"Total files with banned words: {filesCount}");
                 sw.WriteLine($"Total time taken: {stopwatch.Elapsed.TotalSeconds} seconds");
                 sw.WriteLine("\n\n======================================");
                 foreach (var item in reports)
@@ -178,6 +179,37 @@ namespace BannedWordsSearchInFilesTool
                 {
                     sw.WriteLine($"{item.Key}: {item.Value} count");
                 }
+            }
+        }
+
+        private void DirectoriesUpdate()
+        {
+            string[] dirs = { "OriginalFilesWithBannedWords", "CensorshipFilesWithBannedWords" };
+            foreach (var dir in dirs)
+            {
+                if (Directory.Exists(dir))
+                {
+                    Directory.Delete(dir, true);
+                }
+                Directory.CreateDirectory(dir);
+            }
+        }
+
+        private void UpdateLabel(string text)
+        {
+            if (lblMemory.InvokeRequired)
+            {
+                lblMemory.Invoke(new Action(() => lblMemory.Text = text));
+            }
+            else
+            {
+                lblMemory.Text = text;
+            }
+
+            if (!this.Visible)
+            {
+                try {Console.WriteLine(text);}
+                catch (IOException) { }
             }
         }
 
